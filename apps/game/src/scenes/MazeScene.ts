@@ -5,6 +5,7 @@ import {
   findLowPoint,
   generateMaze,
   type Maze,
+  type Recording,
 } from "@labyrinth/shared";
 import {
   COLOR,
@@ -16,6 +17,9 @@ import {
 } from "../config.js";
 import { Player } from "../entities/Player.js";
 import { TideSystem } from "../systems/TideSystem.js";
+import { Recorder } from "../systems/Recorder.js";
+import { GhostPlayer } from "../systems/GhostPlayer.js";
+import { loadRecording, saveRecording } from "../systems/storage.js";
 import type { EndSceneData } from "./EndScene.js";
 
 const ESCAPE_REQUIRES_DEPTH = Math.floor(MAZE_HEIGHT / 2);
@@ -24,9 +28,12 @@ export class MazeScene extends Phaser.Scene {
   private maze!: Maze;
   private player!: Player;
   private tide!: TideSystem;
+  private recorder!: Recorder;
+  private ghost: GhostPlayer | null = null;
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd!: { W: Phaser.Input.Keyboard.Key; A: Phaser.Input.Keyboard.Key; S: Phaser.Input.Keyboard.Key; D: Phaser.Input.Keyboard.Key };
   private hudText!: Phaser.GameObjects.Text;
+  private ghostHint!: Phaser.GameObjects.Text;
   private startedAt = 0;
   private depthReached = 0;
   private hasEnteredDeep = false;
@@ -43,6 +50,7 @@ export class MazeScene extends Phaser.Scene {
     this.hasEnteredDeep = false;
     this.startedAt = this.time.now;
     this.lastTideTick = 0;
+    this.ghost = null;
 
     this.maze = generateMaze({ width: MAZE_WIDTH, height: MAZE_HEIGHT, seed: SEASON_ID });
     const lp = findLowPoint(this.maze);
@@ -70,6 +78,9 @@ export class MazeScene extends Phaser.Scene {
       D: kb.addKey(Phaser.Input.Keyboard.KeyCodes.D),
     };
 
+    this.recorder = new Recorder();
+    this.recorder.start(this.time.now);
+
     this.hudText = this.add
       .text(8, 8, "", {
         color: "#9ca3af",
@@ -78,6 +89,17 @@ export class MazeScene extends Phaser.Scene {
       })
       .setScrollFactor(0)
       .setDepth(100);
+
+    this.ghostHint = this.add
+      .text(8, 24, "", {
+        color: "#7fb5ff",
+        fontFamily: "ui-monospace, monospace",
+        fontSize: "11px",
+      })
+      .setScrollFactor(0)
+      .setDepth(100);
+
+    void this.spawnGhostFromStorage();
   }
 
   override update(_time: number, deltaMs: number): void {
@@ -95,6 +117,12 @@ export class MazeScene extends Phaser.Scene {
     if (now - this.lastTideTick > 250) {
       this.tide.update(now);
       this.lastTideTick = now;
+    }
+
+    this.recorder.sample(now, this.player.x, this.player.y, this.player.facing);
+
+    if (this.ghost) {
+      this.ghost.update((now - this.startedAt) / 1000);
     }
 
     const tile = this.player.tileCoord();
@@ -121,12 +149,35 @@ export class MazeScene extends Phaser.Scene {
     this.ended = true;
     this.player.alive = false;
     const elapsedSec = (this.time.now - this.startedAt) / 1000;
-    const data: EndSceneData = {
-      outcome,
-      elapsedSec,
-      depthReached: this.depthReached,
-    };
-    this.time.delayedCall(400, () => this.scene.start("End", data));
+    const data: EndSceneData = { outcome, elapsedSec, depthReached: this.depthReached };
+    void this.persistRun().finally(() => {
+      this.time.delayedCall(400, () => this.scene.start("End", data));
+    });
+  }
+
+  private async persistRun(): Promise<void> {
+    try {
+      const rec = this.recorder.build();
+      if (rec.ticks.length < 10) return;
+      const size = await saveRecording(rec);
+      console.info(`[labyrinth] saved ${rec.ticks.length} ticks (${size}B)`);
+    } catch (err) {
+      console.warn("[labyrinth] save failed", err);
+    }
+  }
+
+  private async spawnGhostFromStorage(): Promise<void> {
+    try {
+      const rec = await loadRecording(SEASON_ID);
+      if (!rec || rec.ticks.length === 0) {
+        this.ghostHint.setText("no prior runs in this season");
+        return;
+      }
+      this.ghost = new GhostPlayer(this, rec satisfies Recording);
+      this.ghostHint.setText(`ghost of your last run · ${rec.ticks.length} ticks`);
+    } catch (err) {
+      console.warn("[labyrinth] ghost load failed", err);
+    }
   }
 
   private drawMaze(maze: Maze): void {
