@@ -19,7 +19,12 @@
       "Bash(git init *)",
       "Bash(git add *)",
       "Bash(git commit -m ' *)",
-      "Bash(pnpm --filter @labyrinth/shared maze:print 2026-W21 31)"
+      "Bash(pnpm --filter @labyrinth/shared maze:print 2026-W21 31)",
+      "Bash(pnpm --filter @labyrinth/game typecheck)",
+      "Bash(curl -s http://localhost:5173/)",
+      "Bash(curl -s http://localhost:5173/src/main.ts)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" http://localhost:5173/src/scenes/MazeScene.ts)",
+      "Bash(pkill -f vite)"
     ]
   }
 }

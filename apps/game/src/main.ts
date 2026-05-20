@@ -1,30 +1,19 @@
 import Phaser from "phaser";
-
-class BootScene extends Phaser.Scene {
-  constructor() {
-    super("Boot");
-  }
-
-  create(): void {
-    this.add
-      .text(0, 0, "Labyrinth · v0.1 · boot ok", {
-        color: "#d0d0d6",
-        fontFamily: "ui-monospace, monospace",
-        fontSize: "20px",
-      })
-      .setOrigin(0.5, 0.5)
-      .setPosition(this.scale.width / 2, this.scale.height / 2);
-  }
-}
+import { BootScene } from "./scenes/BootScene.js";
+import { MazeScene } from "./scenes/MazeScene.js";
+import { COLOR, VIEWPORT_H, VIEWPORT_W } from "./config.js";
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
   parent: "game",
-  backgroundColor: "#08080b",
-  width: 960,
-  height: 720,
-  scene: [BootScene],
+  backgroundColor: COLOR.bg,
+  width: VIEWPORT_W,
+  height: VIEWPORT_H,
+  scene: [BootScene, MazeScene],
   pixelArt: true,
+  render: {
+    antialias: false,
+  },
 };
 
 new Phaser.Game(config);
