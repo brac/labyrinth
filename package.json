@@ -1,0 +1,20 @@
+{
+  "name": "labyrinth",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Seasonal multiplayer maze game — same maze, same tide, ghosts of past runs",
+  "packageManager": "pnpm@9.15.5",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "dev": "pnpm --filter @labyrinth/game dev",
+    "maze:print": "pnpm --filter @labyrinth/shared maze:print"
+  },
+  "devDependencies": {
+    "typescript": "5.6.3"
+  }
+}
