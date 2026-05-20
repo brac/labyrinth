@@ -25,7 +25,10 @@
       "Bash(curl -s http://localhost:5173/src/main.ts)",
       "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" http://localhost:5173/src/scenes/MazeScene.ts)",
       "Bash(pkill -f vite)",
-      "Bash(pnpm --filter @labyrinth/shared test)"
+      "Bash(pnpm --filter @labyrinth/shared test)",
+      "Bash(git mv *)",
+      "Bash(pnpm test *)",
+      "Bash(pnpm build *)"
     ]
   }
 }
