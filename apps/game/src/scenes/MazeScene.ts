@@ -11,30 +11,46 @@ import {
   MAZE_HEIGHT,
   MAZE_WIDTH,
   SEASON_ID,
+  TIDE_DURATION_SEC,
   TILE_PX,
 } from "../config.js";
 import { Player } from "../entities/Player.js";
+import { TideSystem } from "../systems/TideSystem.js";
+import type { EndSceneData } from "./EndScene.js";
+
+const ESCAPE_REQUIRES_DEPTH = Math.floor(MAZE_HEIGHT / 2);
 
 export class MazeScene extends Phaser.Scene {
   private maze!: Maze;
   private player!: Player;
+  private tide!: TideSystem;
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd!: { W: Phaser.Input.Keyboard.Key; A: Phaser.Input.Keyboard.Key; S: Phaser.Input.Keyboard.Key; D: Phaser.Input.Keyboard.Key };
-  private lowPointMarker!: Phaser.GameObjects.Graphics;
   private hudText!: Phaser.GameObjects.Text;
+  private startedAt = 0;
+  private depthReached = 0;
+  private hasEnteredDeep = false;
+  private lastTideTick = 0;
+  private ended = false;
 
   constructor() {
     super("Maze");
   }
 
   create(): void {
+    this.ended = false;
+    this.depthReached = 0;
+    this.hasEnteredDeep = false;
+    this.startedAt = this.time.now;
+    this.lastTideTick = 0;
+
     this.maze = generateMaze({ width: MAZE_WIDTH, height: MAZE_HEIGHT, seed: SEASON_ID });
     const lp = findLowPoint(this.maze);
 
-    this.drawMaze(this.maze, lp);
-    this.lowPointMarker = this.add.graphics();
-    this.lowPointMarker.fillStyle(COLOR.lowPoint, 1);
-    this.lowPointMarker.fillCircle((lp.x + 0.5) * TILE_PX, (lp.y + 0.5) * TILE_PX, 4);
+    this.drawMaze(this.maze);
+
+    this.tide = new TideSystem(this, this.maze, lp);
+    this.tide.start(this.time.now);
 
     this.player = new Player(this, this.maze, this.maze.entrance.x, this.maze.entrance.y + 1);
 
@@ -55,7 +71,7 @@ export class MazeScene extends Phaser.Scene {
     };
 
     this.hudText = this.add
-      .text(8, 8, `season ${SEASON_ID}`, {
+      .text(8, 8, "", {
         color: "#9ca3af",
         fontFamily: "ui-monospace, monospace",
         fontSize: "12px",
@@ -65,18 +81,56 @@ export class MazeScene extends Phaser.Scene {
   }
 
   override update(_time: number, deltaMs: number): void {
+    if (this.ended) return;
     const dt = deltaMs / 1000;
+
     this.player.update(dt, {
       up: this.cursors.up.isDown || this.wasd.W.isDown,
       down: this.cursors.down.isDown || this.wasd.S.isDown,
       left: this.cursors.left.isDown || this.wasd.A.isDown,
       right: this.cursors.right.isDown || this.wasd.D.isDown,
     });
+
+    const now = this.time.now;
+    if (now - this.lastTideTick > 250) {
+      this.tide.update(now);
+      this.lastTideTick = now;
+    }
+
+    const tile = this.player.tileCoord();
+    if (tile.y > this.depthReached) this.depthReached = tile.y;
+    if (tile.y >= ESCAPE_REQUIRES_DEPTH) this.hasEnteredDeep = true;
+
+    if (this.tide.isPlayerDrowning(tile.x, tile.y)) {
+      this.endRun("drowned");
+      return;
+    }
+    if (this.hasEnteredDeep && tile.y <= this.maze.entrance.y) {
+      this.endRun("escaped");
+      return;
+    }
+
+    const elapsed = this.tide.elapsedSec(now);
+    this.hudText.setText(
+      `season ${SEASON_ID}   tide ${Math.min(100, Math.floor((elapsed / TIDE_DURATION_SEC) * 100))}%   depth ${this.depthReached}`,
+    );
   }
 
-  private drawMaze(maze: Maze, lp: { x: number; y: number }): void {
-    const g = this.add.graphics();
+  private endRun(outcome: "drowned" | "escaped"): void {
+    if (this.ended) return;
+    this.ended = true;
+    this.player.alive = false;
+    const elapsedSec = (this.time.now - this.startedAt) / 1000;
+    const data: EndSceneData = {
+      outcome,
+      elapsedSec,
+      depthReached: this.depthReached,
+    };
+    this.time.delayedCall(400, () => this.scene.start("End", data));
+  }
 
+  private drawMaze(maze: Maze): void {
+    const g = this.add.graphics();
     for (let y = 0; y < maze.height; y += 1) {
       for (let x = 0; x < maze.width; x += 1) {
         const px = x * TILE_PX;
@@ -93,7 +147,5 @@ export class MazeScene extends Phaser.Scene {
         }
       }
     }
-
-    void lp;
   }
 }
