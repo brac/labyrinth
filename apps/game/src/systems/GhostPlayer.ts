@@ -7,23 +7,30 @@ import {
   type Recording,
   tickAtElapsed,
 } from "@labyrinth/shared";
-import { COLOR, PLAYER_SIZE } from "../config.js";
+import { COLOR, DEPTH, GHOST_DARK_ALPHA, PLAYER_SIZE } from "../config.js";
+
+const LIT_ALPHA = 0.85;
 
 export class GhostPlayer {
-  private graphic: Phaser.GameObjects.Graphics;
+  readonly graphic: Phaser.GameObjects.Graphics;
   private ended = false;
+  private lastX = 0;
+  private lastY = 0;
+  private inLight = false;
 
   constructor(
     scene: Phaser.Scene,
     private recording: Recording,
   ) {
     this.graphic = scene.add.graphics();
-    this.graphic.setDepth(20);
-    this.graphic.setAlpha(0.55);
-    this.drawAt(recording.ticks[0]?.x ?? 0, recording.ticks[0]?.y ?? 0, "down");
+    this.graphic.setDepth(DEPTH.ghosts);
+    this.graphic.setAlpha(GHOST_DARK_ALPHA);
+    this.lastX = recording.ticks[0]?.x ?? 0;
+    this.lastY = recording.ticks[0]?.y ?? 0;
+    this.drawAt(this.lastX, this.lastY, "down");
   }
 
-  update(elapsedSec: number): void {
+  update(elapsedSec: number, inLight: boolean): void {
     if (this.ended) return;
     const tick = tickAtElapsed(this.recording, elapsedSec);
     if (tick >= this.recording.ticks.length - 1) {
@@ -32,8 +39,18 @@ export class GhostPlayer {
     }
     const state = interpolateAt(this.recording, tick);
     if (!state) return;
+    this.lastX = state.x;
+    this.lastY = state.y;
     const facing = codeToFacing(state.facing);
     this.drawAt(state.x, state.y, facing);
+    if (inLight !== this.inLight) {
+      this.inLight = inLight;
+      this.graphic.setAlpha(inLight ? LIT_ALPHA : GHOST_DARK_ALPHA);
+    }
+  }
+
+  position(): { x: number; y: number } {
+    return { x: this.lastX, y: this.lastY };
   }
 
   private drawAt(x: number, y: number, facing: "up" | "down" | "left" | "right"): void {
@@ -60,6 +77,11 @@ export class GhostPlayer {
       duration: 1200,
       onComplete: () => this.graphic.destroy(),
     });
+  }
+
+  destroy(): void {
+    this.ended = true;
+    this.graphic.destroy();
   }
 }
 

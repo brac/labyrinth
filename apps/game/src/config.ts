@@ -6,6 +6,7 @@ export const MAZE_HEIGHT = 51;
 export const TILE_PX = 20;
 export const PLAYER_SIZE = 14;
 export const PLAYER_SPEED = 110;
+export const CORNER_CUT_PX = 6;
 
 export const VIEWPORT_W = 960;
 export const VIEWPORT_H = 720;
@@ -19,12 +20,45 @@ export const COLOR = {
   player: 0xe8b96a,
   playerOutline: 0xfff1c4,
   ghost: 0x7fb5ff,
-  tide: 0x2a5570,
-  tideEdge: 0x4d92b8,
+  slime: 0x4a7a3c,
+  slimeEdge: 0xa6e068,
   entrance: 0x6a8aa0,
-  lowPoint: 0x7e5a3c,
+  chest: 0xffd166,
+  chestEdge: 0xc28a2b,
+  chestGlow: 0xfff1c4,
+  morsel: 0xfde68a,
+  morselEdge: 0xc28a2b,
+  morselGlow: 0xfff1c4,
+  scoreText: 0xfde68a,
+  torchFlame: 0xffb347,
+  torchCore: 0xfff1c4,
+  torchEmber: 0xc26a1e,
+  darkness: 0x000000,
 } as const;
 
-export const TIDE_DURATION_SEC = 180;
+export const PLAYER_LIGHT_RADIUS = 55;
+export const TORCH_LIGHT_RADIUS = 75;
+export const TORCH_ACTIVATION_RADIUS = 30;
+export const TORCH_COUNT = 20;
+export const TORCH_MIN_SEPARATION = 6;
+export const GHOST_DARK_ALPHA = 0.25;
+export const DARKNESS_ALPHA = 0.95;
+
+export const DEPTH = {
+  maze: 1,
+  morsels: 14,
+  chest: 15,
+  ghosts: 20,
+  player: 25,
+  slimeBody: 30,
+  torches: 40,
+  slimeEdge: 50,
+  darkness: 80,
+  hud: 100,
+} as const;
+
+export const SLIME_CELLS_PER_SEC = 1.0;
+export const SLIME_CELL_FILL_SEC = 1.0;
+export const SLIME_LETHAL_THRESHOLD = 0.6;
 export const RECORDING_HZ = 10;
 export const MAX_RECORDING_SEC = 300;

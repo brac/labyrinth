@@ -8,6 +8,8 @@ describe("generateMaze", () => {
     const b = generateMaze({ width: 51, height: 51, seed: "2026-W21" });
     expect(a.cells).toEqual(b.cells);
     expect(a.entrance).toEqual(b.entrance);
+    expect(a.chest).toEqual(b.chest);
+    expect(a.origin).toEqual(b.origin);
   });
 
   it("produces different mazes for different seeds", () => {
@@ -56,7 +58,7 @@ describe("generateMaze", () => {
     expect(loopWalls).toBeGreaterThan(0);
   });
 
-  it("creates dead ends (essential to labyrinth feel)", () => {
+  it("creates dead ends", () => {
     const m = generateMaze({ width: 51, height: 51, seed: "dead-ends" });
     let deadEnds = 0;
     for (let y = 1; y < m.height - 1; y += 1) {
@@ -77,5 +79,110 @@ describe("generateMaze", () => {
     const m = generateMaze({ width: 51, height: 51, seed: "entrance" });
     expect(m.entrance.y).toBe(0);
     expect(cellAt(m, m.entrance.x, m.entrance.y)).toBe(Cell.Floor);
+  });
+
+  it("places chest on a floor cell reachable from the entrance", () => {
+    const m = generateMaze({ width: 51, height: 51, seed: "chest" });
+    expect(cellAt(m, m.chest.x, m.chest.y)).toBe(Cell.Floor);
+    const reached = reachableFloorCells(m);
+    expect(reached.has(m.chest.y * m.width + m.chest.x)).toBe(true);
+  });
+
+  it("places origin on a floor cell distinct from the chest", () => {
+    const m = generateMaze({ width: 51, height: 51, seed: "origin" });
+    expect(cellAt(m, m.origin.x, m.origin.y)).toBe(Cell.Floor);
+    expect(m.origin).not.toEqual(m.chest);
+  });
+
+  it("origin sits sufficiently far from the chest", () => {
+    const m = generateMaze({ width: 51, height: 51, seed: "separation", originMinSeparation: 15 });
+    const dx = m.origin.x - m.chest.x;
+    const dy = m.origin.y - m.chest.y;
+    expect(Math.abs(dx) + Math.abs(dy)).toBeGreaterThanOrEqual(8);
+  });
+
+  it("chest and origin positions vary by seed", () => {
+    const a = generateMaze({ width: 51, height: 51, seed: "season-a" });
+    const b = generateMaze({ width: 51, height: 51, seed: "season-b" });
+    expect(a.chest).not.toEqual(b.chest);
+    expect(a.origin).not.toEqual(b.origin);
+  });
+
+  it("scatters morsels deterministically across floor cells", () => {
+    const m = generateMaze({ width: 51, height: 51, seed: "morsel-test", morselCount: 10 });
+    expect(m.morsels).toHaveLength(10);
+    for (const morsel of m.morsels) {
+      expect(cellAt(m, morsel.coord.x, morsel.coord.y)).toBe(Cell.Floor);
+    }
+  });
+
+  it("placing morsels never collides with chest, origin, or entrance", () => {
+    const m = generateMaze({ width: 51, height: 51, seed: "no-collide" });
+    const reserved = new Set([
+      `${m.chest.x},${m.chest.y}`,
+      `${m.origin.x},${m.origin.y}`,
+      `${m.entrance.x},${m.entrance.y}`,
+    ]);
+    for (const morsel of m.morsels) {
+      expect(reserved.has(`${morsel.coord.x},${morsel.coord.y}`)).toBe(false);
+    }
+  });
+
+  it("morsel positions vary by seed", () => {
+    const a = generateMaze({ width: 51, height: 51, seed: "a" });
+    const b = generateMaze({ width: 51, height: 51, seed: "b" });
+    const sigA = a.morsels.map((m) => `${m.coord.x},${m.coord.y}`).sort().join("|");
+    const sigB = b.morsels.map((m) => `${m.coord.x},${m.coord.y}`).sort().join("|");
+    expect(sigA).not.toBe(sigB);
+  });
+
+  it("assigns morsel values in 1-5 range", () => {
+    const m = generateMaze({ width: 51, height: 51, seed: "values" });
+    for (const morsel of m.morsels) {
+      expect(morsel.value).toBeGreaterThanOrEqual(1);
+      expect(morsel.value).toBeLessThanOrEqual(5);
+    }
+  });
+
+  it("scatters torches across floor cells", () => {
+    const m = generateMaze({ width: 51, height: 51, seed: "torch-test", torchCount: 18 });
+    expect(m.torches).toHaveLength(18);
+    for (const torch of m.torches) {
+      expect(cellAt(m, torch.x, torch.y)).toBe(Cell.Floor);
+    }
+  });
+
+  it("torch positions vary by seed", () => {
+    const a = generateMaze({ width: 51, height: 51, seed: "torch-a" });
+    const b = generateMaze({ width: 51, height: 51, seed: "torch-b" });
+    const sigA = a.torches.map((c) => `${c.x},${c.y}`).sort().join("|");
+    const sigB = b.torches.map((c) => `${c.x},${c.y}`).sort().join("|");
+    expect(sigA).not.toBe(sigB);
+  });
+
+  it("torches do not collide with chest, origin, entrance, or morsels", () => {
+    const m = generateMaze({ width: 51, height: 51, seed: "torch-collide" });
+    const reserved = new Set<string>([
+      `${m.chest.x},${m.chest.y}`,
+      `${m.origin.x},${m.origin.y}`,
+      `${m.entrance.x},${m.entrance.y}`,
+      ...m.morsels.map((mo) => `${mo.coord.x},${mo.coord.y}`),
+    ]);
+    for (const torch of m.torches) {
+      expect(reserved.has(`${torch.x},${torch.y}`)).toBe(false);
+    }
+  });
+
+  it("respects torch min separation when feasible", () => {
+    const m = generateMaze({ width: 51, height: 51, seed: "torch-sep", torchCount: 10, torchMinSeparation: 6 });
+    let violations = 0;
+    for (let i = 0; i < m.torches.length; i += 1) {
+      const a = m.torches[i]!;
+      for (let j = i + 1; j < m.torches.length; j += 1) {
+        const b = m.torches[j]!;
+        if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 6) violations += 1;
+      }
+    }
+    expect(violations).toBe(0);
   });
 });

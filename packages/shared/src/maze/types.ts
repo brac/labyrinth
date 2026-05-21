@@ -5,11 +5,26 @@ export const Cell = {
 
 export type Cell = (typeof Cell)[keyof typeof Cell];
 
+export interface Coord {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface Morsel {
+  readonly coord: Coord;
+  readonly value: number;
+}
+
 export interface Maze {
   readonly width: number;
   readonly height: number;
   readonly cells: ReadonlyArray<Cell>;
-  readonly entrance: { readonly x: number; readonly y: number };
+  readonly entrance: Coord;
+  readonly chest: Coord;
+  readonly chestValue: number;
+  readonly origin: Coord;
+  readonly morsels: ReadonlyArray<Morsel>;
+  readonly torches: ReadonlyArray<Coord>;
 }
 
 export const cellAt = (maze: Maze, x: number, y: number): Cell => {

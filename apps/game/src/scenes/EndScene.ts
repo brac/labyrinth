@@ -1,12 +1,16 @@
 import Phaser from "phaser";
-import { COLOR } from "../config.js";
+import { COLOR, SEASON_ID } from "../config.js";
+import { clearRecordings } from "../systems/storage.js";
 
-export type RunOutcome = "drowned" | "escaped" | "quit";
+export type RunOutcome = "consumed" | "escaped";
 
 export interface EndSceneData {
   outcome: RunOutcome;
   elapsedSec: number;
   depthReached: number;
+  banked: number;
+  lost: number;
+  hadChest: boolean;
 }
 
 export class EndScene extends Phaser.Scene {
@@ -20,24 +24,27 @@ export class EndScene extends Phaser.Scene {
 
     this.cameras.main.setBackgroundColor(COLOR.bg);
 
-    const title =
-      data.outcome === "drowned"
-        ? "you drowned"
-        : data.outcome === "escaped"
-          ? "you escaped"
-          : "you quit";
-    const titleColor =
-      data.outcome === "drowned"
-        ? "#4d92b8"
-        : data.outcome === "escaped"
-          ? "#e8b96a"
-          : "#9ca3af";
+    const escaped = data.outcome === "escaped";
+    const title = escaped ? "you made it out" : "the slime found you";
+    const titleColor = escaped ? "#ffd166" : "#a6e068";
 
     this.add
-      .text(cx, cy - 60, title, {
+      .text(cx, cy - 80, title, {
         color: titleColor,
         fontFamily: "ui-monospace, monospace",
-        fontSize: "36px",
+        fontSize: "32px",
+      })
+      .setOrigin(0.5, 0.5);
+
+    const banner = escaped
+      ? `banked ${data.banked} loot${data.hadChest ? " · with the chest" : ""}`
+      : `lost ${data.lost} loot to the slime${data.hadChest ? " (chest included)" : ""}`;
+
+    this.add
+      .text(cx, cy - 30, banner, {
+        color: escaped ? "#fde68a" : "#9ca3af",
+        fontFamily: "ui-monospace, monospace",
+        fontSize: "18px",
       })
       .setOrigin(0.5, 0.5);
 
@@ -47,18 +54,26 @@ export class EndScene extends Phaser.Scene {
     ].join("    ");
 
     this.add
-      .text(cx, cy, stats, {
-        color: "#9ca3af",
+      .text(cx, cy + 8, stats, {
+        color: "#6b7280",
         fontFamily: "ui-monospace, monospace",
-        fontSize: "16px",
+        fontSize: "14px",
       })
       .setOrigin(0.5, 0.5);
 
     this.add
-      .text(cx, cy + 60, "press space to run again", {
+      .text(cx, cy + 60, "space · run again       c · clear ghosts", {
         color: "#6b7280",
         fontFamily: "ui-monospace, monospace",
         fontSize: "14px",
+      })
+      .setOrigin(0.5, 0.5);
+
+    const clearedHint = this.add
+      .text(cx, cy + 90, "", {
+        color: "#7fb5ff",
+        fontFamily: "ui-monospace, monospace",
+        fontSize: "12px",
       })
       .setOrigin(0.5, 0.5);
 
@@ -66,5 +81,9 @@ export class EndScene extends Phaser.Scene {
     if (!kb) return;
     kb.once("keydown-SPACE", () => this.scene.start("Maze"));
     kb.once("keydown-ENTER", () => this.scene.start("Maze"));
+    kb.on("keydown-C", () => {
+      clearRecordings(SEASON_ID);
+      clearedHint.setText("ghosts cleared");
+    });
   }
 }

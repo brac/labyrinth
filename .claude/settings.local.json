@@ -28,7 +28,8 @@
       "Bash(pnpm --filter @labyrinth/shared test)",
       "Bash(git mv *)",
       "Bash(pnpm test *)",
-      "Bash(pnpm build *)"
+      "Bash(pnpm build *)",
+      "Bash(git rm *)"
     ]
   }
 }
