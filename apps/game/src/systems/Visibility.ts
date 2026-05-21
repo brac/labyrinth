@@ -9,10 +9,9 @@ import {
   TORCH_LIGHT_TILES,
 } from "../config.js";
 
-const LIGHT_TEX_KEY = "labyrinth-light";
-const LIGHT_TEX_SIZE = 64;
-const STAMP_TILE_SCALE = 1.5;
-const MIN_STAMP_ALPHA = 0.18;
+const LIGHT_TEX_KEY = "labyrinth-light-cell";
+const LIGHT_TEX_SIZE = 16;
+const MIN_STAMP_ALPHA = 0.25;
 
 export class Visibility {
   private lightRT: Phaser.GameObjects.RenderTexture;
@@ -34,8 +33,7 @@ export class Visibility {
 
     this.stamp = scene.make.image({ key: LIGHT_TEX_KEY, add: false });
     this.stamp.setOrigin(0.5, 0.5);
-    const baseScale = (TILE_PX * STAMP_TILE_SCALE) / LIGHT_TEX_SIZE;
-    this.stamp.setScale(baseScale);
+    this.stamp.setScale(TILE_PX / LIGHT_TEX_SIZE);
 
     this.darkness = scene.add.graphics();
     this.darkness.fillStyle(COLOR.darkness, DARKNESS_ALPHA);
@@ -124,13 +122,7 @@ const ensureLightTexture = (scene: Phaser.Scene): void => {
   if (!canvas) return;
   const ctx = canvas.getContext();
   if (!ctx) return;
-  const cx = LIGHT_TEX_SIZE / 2;
-  const cy = LIGHT_TEX_SIZE / 2;
-  const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, cx);
-  grad.addColorStop(0, "rgba(255,255,255,1)");
-  grad.addColorStop(0.55, "rgba(255,255,255,0.7)");
-  grad.addColorStop(1, "rgba(255,255,255,0)");
-  ctx.fillStyle = grad;
+  ctx.fillStyle = "rgba(255,255,255,1)";
   ctx.fillRect(0, 0, LIGHT_TEX_SIZE, LIGHT_TEX_SIZE);
   canvas.refresh();
 };
