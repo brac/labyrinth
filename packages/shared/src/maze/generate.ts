@@ -12,7 +12,6 @@ export interface GenerateMazeOptions {
   readonly originMinSeparation?: number;
   readonly morselCount?: number;
   readonly morselMinDepth?: number;
-  readonly torchCount?: number;
 }
 
 const DEFAULT_LOOP_FRACTION = 0.12;
@@ -20,7 +19,6 @@ const DEFAULT_CHEST_MIN_DEPTH_FRACTION = 0.5;
 const DEFAULT_ORIGIN_MIN_SEPARATION = 12;
 const DEFAULT_MORSEL_COUNT = 12;
 const DEFAULT_MORSEL_MIN_DEPTH = 5;
-const DEFAULT_TORCH_COUNT = 18;
 const CHEST_VALUE = 25;
 
 export const generateMaze = (options: GenerateMazeOptions): Maze => {
@@ -57,7 +55,6 @@ export const generateMaze = (options: GenerateMazeOptions): Maze => {
     chestValue: CHEST_VALUE,
     origin: { x: 1, y: 0 },
     morsels: [],
-    torches: [],
   };
 
   const fromEntrance = bfsFromCell(partial, partial.entrance);
@@ -92,21 +89,6 @@ export const generateMaze = (options: GenerateMazeOptions): Maze => {
     },
   );
 
-  const morselIdxs = new Set(morsels.map((m) => m.coord.y * width + m.coord.x));
-  const torches = pickTorchTrail(
-    width,
-    fromEntrance.parents,
-    partial.entrance.y * width + partial.entrance.x,
-    chest.y * width + chest.x,
-    options.torchCount ?? DEFAULT_TORCH_COUNT,
-    new Set<number>([
-      chest.y * width + chest.x,
-      origin.y * width + origin.x,
-      partial.entrance.y * width + partial.entrance.x,
-      ...morselIdxs,
-    ]),
-  );
-
   return {
     width,
     height,
@@ -116,54 +98,7 @@ export const generateMaze = (options: GenerateMazeOptions): Maze => {
     chestValue: CHEST_VALUE,
     origin,
     morsels,
-    torches,
   };
-};
-
-const pickTorchTrail = (
-  width: number,
-  parents: ReadonlyMap<number, number>,
-  entranceIdx: number,
-  chestIdx: number,
-  count: number,
-  exclude: ReadonlySet<number>,
-): Coord[] => {
-  const reversed: number[] = [];
-  let cur: number | undefined = chestIdx;
-  let safety = 100000;
-  while (cur !== undefined && cur !== entranceIdx && safety-- > 0) {
-    reversed.push(cur);
-    cur = parents.get(cur);
-  }
-  if (cur === entranceIdx) reversed.push(entranceIdx);
-  const path = reversed.reverse();
-  if (path.length < 3) return [];
-
-  const placed: Coord[] = [];
-  const used = new Set<number>(exclude);
-
-  for (let i = 1; i <= count; i += 1) {
-    const targetPos = Math.floor((i * (path.length - 1)) / (count + 1));
-    let chosen: number | undefined;
-    for (let nudge = 0; nudge < path.length; nudge += 1) {
-      const forward = path[targetPos + nudge];
-      if (forward !== undefined && !used.has(forward) && forward !== entranceIdx && forward !== chestIdx) {
-        chosen = forward;
-        break;
-      }
-      if (nudge === 0) continue;
-      const backward = path[targetPos - nudge];
-      if (backward !== undefined && !used.has(backward) && backward !== entranceIdx && backward !== chestIdx) {
-        chosen = backward;
-        break;
-      }
-    }
-    if (chosen === undefined) continue;
-    used.add(chosen);
-    placed.push({ x: chosen % width, y: Math.floor(chosen / width) });
-  }
-
-  return placed;
 };
 
 const pickMorsels = (

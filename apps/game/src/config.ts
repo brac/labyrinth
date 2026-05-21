@@ -38,9 +38,7 @@ export const COLOR = {
 
 export const PLAYER_LIGHT_RADIUS = 55;
 export const TORCH_LIGHT_RADIUS = 75;
-export const TORCH_ACTIVATION_RADIUS = 30;
-export const TORCH_COUNT = 20;
-export const TORCH_MIN_SEPARATION = 6;
+export const TORCH_DROP_DISTANCE_TILES = 5;
 export const GHOST_DARK_ALPHA = 0.25;
 export const DARKNESS_ALPHA = 0.95;
 

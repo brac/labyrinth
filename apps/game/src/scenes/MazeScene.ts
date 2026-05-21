@@ -12,7 +12,11 @@ import {
   MAZE_WIDTH,
   SEASON_ID,
   TILE_PX,
+  TORCH_DROP_DISTANCE_TILES,
 } from "../config.js";
+
+const TORCH_DROP_DISTANCE_SQ =
+  (TORCH_DROP_DISTANCE_TILES * TILE_PX) * (TORCH_DROP_DISTANCE_TILES * TILE_PX);
 import { Player } from "../entities/Player.js";
 import { SlimeSystem } from "../systems/SlimeSystem.js";
 import { Recorder } from "../systems/Recorder.js";
@@ -70,9 +74,10 @@ export class MazeScene extends Phaser.Scene {
     this.slime = new SlimeSystem(this, this.maze, this.maze.origin);
     this.slime.start(this.time.now);
 
-    this.torches = new TorchField(this, this.maze.torches);
+    this.torches = new TorchField(this);
 
     this.player = new Player(this, this.maze, this.maze.entrance.x, this.maze.entrance.y + 1);
+    this.torches.drop(this.player.tileCoord().x, this.player.tileCoord().y);
 
     const worldW = this.maze.width * TILE_PX;
     const worldH = this.maze.height * TILE_PX;
@@ -149,7 +154,7 @@ export class MazeScene extends Phaser.Scene {
 
     const now = this.time.now;
     this.slime.update(now);
-    this.torches.tryActivate(this.player.x, this.player.y);
+    this.maybeDropTorch();
     this.torches.pulse(now);
     this.visibility.update(this.player, this.torches.activeCoords());
 
@@ -198,9 +203,15 @@ export class MazeScene extends Phaser.Scene {
 
     const carryHint = this.chestCollected ? " · chest" : "";
     this.hudText.setText(
-      `season ${SEASON_ID}   slime ${Math.floor(this.slime.spreadProgress() * 100)}%   torches ${this.torches.activeCoords().length}/${this.maze.torches.length}`,
+      `season ${SEASON_ID}   slime ${Math.floor(this.slime.spreadProgress() * 100)}%   torches ${this.torches.count()}`,
     );
     this.scoreText.setText(`loot ${this.score}${carryHint}`);
+  }
+
+  private maybeDropTorch(): void {
+    if (this.torches.nearestSquared(this.player.x, this.player.y) <= TORCH_DROP_DISTANCE_SQ) return;
+    const tile = this.player.tileCoord();
+    this.torches.drop(tile.x, tile.y);
   }
 
   private endRun(outcome: RunOutcome): void {

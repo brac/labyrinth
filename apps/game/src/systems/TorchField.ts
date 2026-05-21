@@ -1,58 +1,56 @@
 import Phaser from "phaser";
 import type { Coord } from "@labyrinth/shared";
-import {
-  COLOR,
-  DEPTH,
-  TILE_PX,
-  TORCH_ACTIVATION_RADIUS,
-} from "../config.js";
+import { COLOR, DEPTH, TILE_PX } from "../config.js";
 
 interface LiveTorch {
   readonly coord: Coord;
-  graphic: Phaser.GameObjects.Graphics;
-  active: boolean;
+  readonly graphic: Phaser.GameObjects.Graphics;
 }
-
-const ACTIVATION_SQ = TORCH_ACTIVATION_RADIUS * TORCH_ACTIVATION_RADIUS;
 
 export class TorchField {
   private torches: LiveTorch[] = [];
-  private activeList: Coord[] = [];
+  private coords: Coord[] = [];
 
-  constructor(scene: Phaser.Scene, torches: ReadonlyArray<Coord>) {
-    for (const coord of torches) {
-      const g = scene.add.graphics();
-      g.setDepth(DEPTH.torches);
-      g.setVisible(false);
-      this.torches.push({ coord, graphic: g, active: false });
-    }
+  constructor(private scene: Phaser.Scene) {}
+
+  drop(tileX: number, tileY: number): Coord {
+    const coord = { x: tileX, y: tileY };
+    const g = this.scene.add.graphics();
+    g.setDepth(DEPTH.torches);
+    g.setAlpha(0);
+    this.torches.push({ coord, graphic: g });
+    this.coords.push(coord);
+    this.scene.tweens.add({
+      targets: g,
+      alpha: 1,
+      duration: 300,
+    });
+    return coord;
   }
 
-  tryActivate(playerX: number, playerY: number): Coord[] {
-    const newly: Coord[] = [];
+  nearestSquared(worldX: number, worldY: number): number {
+    let min = Infinity;
     for (const torch of this.torches) {
-      if (torch.active) continue;
       const cx = (torch.coord.x + 0.5) * TILE_PX;
       const cy = (torch.coord.y + 0.5) * TILE_PX;
-      const dx = playerX - cx;
-      const dy = playerY - cy;
-      if (dx * dx + dy * dy <= ACTIVATION_SQ) {
-        torch.active = true;
-        torch.graphic.setVisible(true);
-        this.activeList.push(torch.coord);
-        newly.push(torch.coord);
-      }
+      const dx = worldX - cx;
+      const dy = worldY - cy;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < min) min = d2;
     }
-    return newly;
+    return min;
   }
 
   activeCoords(): ReadonlyArray<Coord> {
-    return this.activeList;
+    return this.coords;
+  }
+
+  count(): number {
+    return this.torches.length;
   }
 
   pulse(now: number): void {
     for (const torch of this.torches) {
-      if (!torch.active) continue;
       this.drawFlame(torch.graphic, torch.coord, now);
     }
   }

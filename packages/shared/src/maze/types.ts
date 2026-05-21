@@ -24,7 +24,6 @@ export interface Maze {
   readonly chestValue: number;
   readonly origin: Coord;
   readonly morsels: ReadonlyArray<Morsel>;
-  readonly torches: ReadonlyArray<Coord>;
 }
 
 export const cellAt = (maze: Maze, x: number, y: number): Cell => {
