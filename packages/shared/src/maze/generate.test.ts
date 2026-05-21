@@ -173,16 +173,25 @@ describe("generateMaze", () => {
     }
   });
 
-  it("respects torch min separation when feasible", () => {
-    const m = generateMaze({ width: 51, height: 51, seed: "torch-sep", torchCount: 10, torchMinSeparation: 6 });
-    let violations = 0;
+  it("places torches along a connected trail from entrance to chest", () => {
+    const m = generateMaze({ width: 51, height: 51, seed: "torch-trail" });
+    expect(m.torches.length).toBeGreaterThan(5);
+    const reached = reachableFloorCells(m);
+    for (const t of m.torches) {
+      expect(reached.has(t.y * m.width + t.x)).toBe(true);
+    }
+  });
+
+  it("trail torches are not crowded right next to each other on average", () => {
+    const m = generateMaze({ width: 51, height: 51, seed: "torch-spacing", torchCount: 12 });
+    let adjacent = 0;
     for (let i = 0; i < m.torches.length; i += 1) {
-      const a = m.torches[i]!;
       for (let j = i + 1; j < m.torches.length; j += 1) {
+        const a = m.torches[i]!;
         const b = m.torches[j]!;
-        if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 6) violations += 1;
+        if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1) adjacent += 1;
       }
     }
-    expect(violations).toBe(0);
+    expect(adjacent).toBeLessThan(3);
   });
 });
