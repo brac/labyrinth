@@ -36,11 +36,11 @@ export const COLOR = {
   darkness: 0x000000,
 } as const;
 
-export const PLAYER_LIGHT_RADIUS = 55;
-export const TORCH_LIGHT_RADIUS = 75;
+export const PLAYER_LIGHT_TILES = 4;
+export const TORCH_LIGHT_TILES = 6;
 export const TORCH_DROP_DISTANCE_TILES = 5;
 export const GHOST_DARK_ALPHA = 0.25;
-export const DARKNESS_ALPHA = 0.95;
+export const DARKNESS_ALPHA = 0.96;
 
 export const DEPTH = {
   maze: 1,

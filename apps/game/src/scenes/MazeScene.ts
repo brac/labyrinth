@@ -81,7 +81,7 @@ export class MazeScene extends Phaser.Scene {
 
     const worldW = this.maze.width * TILE_PX;
     const worldH = this.maze.height * TILE_PX;
-    this.visibility = new Visibility(this, worldW, worldH, this.maze.width);
+    this.visibility = new Visibility(this, worldW, worldH, this.maze);
 
     this.cameras.main.setBounds(0, 0, worldW, worldH);
     this.cameras.main.startFollow(this.player.graphic, true, 0.15, 0.15);

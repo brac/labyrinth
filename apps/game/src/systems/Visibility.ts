@@ -1,32 +1,31 @@
 import Phaser from "phaser";
-import type { Coord } from "@labyrinth/shared";
+import { Cell, type Coord, type Maze, cellAt } from "@labyrinth/shared";
 import {
   COLOR,
   DARKNESS_ALPHA,
   DEPTH,
-  PLAYER_LIGHT_RADIUS,
+  PLAYER_LIGHT_TILES,
   TILE_PX,
-  TORCH_LIGHT_RADIUS,
+  TORCH_LIGHT_TILES,
 } from "../config.js";
 
 const LIGHT_TEX_KEY = "labyrinth-light";
-const LIGHT_TEX_SIZE = 256;
+const LIGHT_TEX_SIZE = 64;
+const STAMP_TILE_SCALE = 1.5;
+const MIN_STAMP_ALPHA = 0.18;
 
 export class Visibility {
   private lightRT: Phaser.GameObjects.RenderTexture;
   private darkness: Phaser.GameObjects.Graphics;
   private stamp: Phaser.GameObjects.Image;
   private litCells = new Set<number>();
-  private mazeWidth: number;
 
   constructor(
     scene: Phaser.Scene,
     worldWidth: number,
     worldHeight: number,
-    mazeWidth: number,
+    private maze: Maze,
   ) {
-    this.mazeWidth = mazeWidth;
-
     ensureLightTexture(scene);
 
     this.lightRT = scene.add.renderTexture(0, 0, worldWidth, worldHeight);
@@ -35,6 +34,8 @@ export class Visibility {
 
     this.stamp = scene.make.image({ key: LIGHT_TEX_KEY, add: false });
     this.stamp.setOrigin(0.5, 0.5);
+    const baseScale = (TILE_PX * STAMP_TILE_SCALE) / LIGHT_TEX_SIZE;
+    this.stamp.setScale(baseScale);
 
     this.darkness = scene.add.graphics();
     this.darkness.fillStyle(COLOR.darkness, DARKNESS_ALPHA);
@@ -48,56 +49,72 @@ export class Visibility {
 
   update(player: { x: number; y: number }, activeTorches: ReadonlyArray<Coord>): void {
     this.lightRT.clear();
-    this.drawLight(player.x, player.y, PLAYER_LIGHT_RADIUS);
-    for (const torch of activeTorches) {
-      this.drawLight(
-        (torch.x + 0.5) * TILE_PX,
-        (torch.y + 0.5) * TILE_PX,
-        TORCH_LIGHT_RADIUS,
-      );
-    }
-
     this.litCells.clear();
-    this.markLitCells(player.x, player.y, PLAYER_LIGHT_RADIUS);
+
+    const px = Math.floor(player.x / TILE_PX);
+    const py = Math.floor(player.y / TILE_PX);
+    this.castFrom(px, py, PLAYER_LIGHT_TILES);
     for (const torch of activeTorches) {
-      this.markLitCells(
-        (torch.x + 0.5) * TILE_PX,
-        (torch.y + 0.5) * TILE_PX,
-        TORCH_LIGHT_RADIUS,
-      );
+      this.castFrom(torch.x, torch.y, TORCH_LIGHT_TILES);
     }
   }
 
   isLitWorld(worldX: number, worldY: number): boolean {
     const tx = Math.floor(worldX / TILE_PX);
     const ty = Math.floor(worldY / TILE_PX);
-    return this.litCells.has(ty * this.mazeWidth + tx);
+    return this.litCells.has(ty * this.maze.width + tx);
   }
 
-  private drawLight(cx: number, cy: number, radius: number): void {
-    const scale = (radius * 2) / LIGHT_TEX_SIZE;
-    this.stamp.setPosition(cx, cy);
-    this.stamp.setScale(scale);
-    this.lightRT.draw(this.stamp);
-  }
+  private castFrom(srcX: number, srcY: number, maxTiles: number): void {
+    const maxR2 = maxTiles * maxTiles;
+    const minX = Math.max(0, srcX - maxTiles);
+    const maxX = Math.min(this.maze.width - 1, srcX + maxTiles);
+    const minY = Math.max(0, srcY - maxTiles);
+    const maxY = Math.min(this.maze.height - 1, srcY + maxTiles);
 
-  private markLitCells(cx: number, cy: number, radius: number): void {
-    const r2 = radius * radius;
-    const minTX = Math.max(0, Math.floor((cx - radius) / TILE_PX));
-    const maxTX = Math.floor((cx + radius) / TILE_PX);
-    const minTY = Math.max(0, Math.floor((cy - radius) / TILE_PX));
-    const maxTY = Math.floor((cy + radius) / TILE_PX);
-    for (let ty = minTY; ty <= maxTY; ty += 1) {
-      for (let tx = minTX; tx <= maxTX; tx += 1) {
-        const px = (tx + 0.5) * TILE_PX;
-        const py = (ty + 0.5) * TILE_PX;
-        const dx = px - cx;
-        const dy = py - cy;
-        if (dx * dx + dy * dy <= r2) {
-          this.litCells.add(ty * this.mazeWidth + tx);
-        }
+    for (let ty = minY; ty <= maxY; ty += 1) {
+      for (let tx = minX; tx <= maxX; tx += 1) {
+        const dx = tx - srcX;
+        const dy = ty - srcY;
+        const dist2 = dx * dx + dy * dy;
+        if (dist2 > maxR2) continue;
+        if (!this.hasLineOfSight(srcX, srcY, tx, ty)) continue;
+
+        const intensity = 1 - Math.sqrt(dist2) / maxTiles;
+        this.stampAt(tx, ty, Math.max(MIN_STAMP_ALPHA, intensity));
+        this.litCells.add(ty * this.maze.width + tx);
       }
     }
+  }
+
+  private hasLineOfSight(x0: number, y0: number, x1: number, y1: number): boolean {
+    if (x0 === x1 && y0 === y1) return true;
+    const dx = Math.abs(x1 - x0);
+    const dy = Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1;
+    const sy = y0 < y1 ? 1 : -1;
+    let err = dx - dy;
+    let x = x0;
+    let y = y0;
+    while (true) {
+      const e2 = 2 * err;
+      if (e2 > -dy) {
+        err -= dy;
+        x += sx;
+      }
+      if (e2 < dx) {
+        err += dx;
+        y += sy;
+      }
+      if (x === x1 && y === y1) return true;
+      if (cellAt(this.maze, x, y) === Cell.Wall) return false;
+    }
+  }
+
+  private stampAt(tileX: number, tileY: number, alpha: number): void {
+    this.stamp.setPosition((tileX + 0.5) * TILE_PX, (tileY + 0.5) * TILE_PX);
+    this.stamp.setAlpha(alpha);
+    this.lightRT.draw(this.stamp);
   }
 }
 
@@ -111,7 +128,7 @@ const ensureLightTexture = (scene: Phaser.Scene): void => {
   const cy = LIGHT_TEX_SIZE / 2;
   const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, cx);
   grad.addColorStop(0, "rgba(255,255,255,1)");
-  grad.addColorStop(0.55, "rgba(255,255,255,0.55)");
+  grad.addColorStop(0.55, "rgba(255,255,255,0.7)");
   grad.addColorStop(1, "rgba(255,255,255,0)");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, LIGHT_TEX_SIZE, LIGHT_TEX_SIZE);
