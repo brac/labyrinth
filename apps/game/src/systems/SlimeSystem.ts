@@ -9,9 +9,12 @@ import {
 import {
   COLOR,
   DEPTH,
+  SLIME_ACCEL_WINDOW_SEC,
   SLIME_CELL_FILL_SEC,
   SLIME_CELLS_PER_SEC,
+  SLIME_LATE_ACCEL,
   SLIME_LETHAL_THRESHOLD,
+  SLIME_REDRAW_MS,
   TILE_PX,
 } from "../config.js";
 
@@ -22,6 +25,7 @@ export class SlimeSystem {
   private startedAt = 0;
   private elapsed = 0;
   private maxDistance = 0;
+  private lastRedraw = 0;
 
   constructor(scene: Phaser.Scene, private maze: Maze, origin: { x: number; y: number }) {
     this.bodyGraphic = scene.add.graphics();
@@ -38,6 +42,7 @@ export class SlimeSystem {
   start(now: number): void {
     this.startedAt = now;
     this.elapsed = 0;
+    this.lastRedraw = 0;
   }
 
   elapsedSec(now: number): number {
@@ -45,8 +50,11 @@ export class SlimeSystem {
   }
 
   update(now: number): void {
-    this.elapsed = this.elapsedSec(now);
-    this.redraw(now);
+    this.elapsed = virtualElapsed(this.elapsedSec(now));
+    if (now - this.lastRedraw >= SLIME_REDRAW_MS) {
+      this.redraw(now);
+      this.lastRedraw = now;
+    }
   }
 
   fullDurationSec(): number {
@@ -59,11 +67,14 @@ export class SlimeSystem {
     return Math.min(1, this.elapsed / total);
   }
 
-  isPlayerConsumed(tileX: number, tileY: number): boolean {
+  tileFill(tileX: number, tileY: number): number {
     const dist = this.spread.distances.get(tileY * this.maze.width + tileX);
-    if (dist === undefined) return false;
-    const fill = spreadFillFraction(dist, this.elapsed, SLIME_CELLS_PER_SEC, SLIME_CELL_FILL_SEC);
-    return fill >= SLIME_LETHAL_THRESHOLD;
+    if (dist === undefined) return 0;
+    return spreadFillFraction(dist, this.elapsed, SLIME_CELLS_PER_SEC, SLIME_CELL_FILL_SEC);
+  }
+
+  isPlayerConsumed(tileX: number, tileY: number): boolean {
+    return this.tileFill(tileX, tileY) >= SLIME_LETHAL_THRESHOLD;
   }
 
   private redraw(now: number): void {
@@ -96,6 +107,15 @@ export class SlimeSystem {
     }
   }
 }
+
+const virtualElapsed = (wall: number): number => {
+  if (wall <= 0) return 0;
+  const w = SLIME_ACCEL_WINDOW_SEC;
+  const a = SLIME_LATE_ACCEL;
+  if (wall < w) return wall + (a * wall * wall) / (2 * w);
+  const atWindow = w + (a * w) / 2;
+  return atWindow + (1 + a) * (wall - w);
+};
 
 const drawDirectionalFill = (
   g: Phaser.GameObjects.Graphics,

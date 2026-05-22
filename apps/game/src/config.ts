@@ -39,11 +39,13 @@ export const COLOR = {
 export const PLAYER_LIGHT_TILES = 4;
 export const TORCH_LIGHT_TILES = 6;
 export const TORCH_DROP_DISTANCE_TILES = 5;
-export const GHOST_DARK_ALPHA = 0.25;
+export const GHOST_DARK_ALPHA = 0.55;
 export const DARKNESS_ALPHA = 0.96;
+export const TRAIL_ALPHA = 0.18;
 
 export const DEPTH = {
   maze: 1,
+  trail: 12,
   morsels: 14,
   chest: 15,
   ghosts: 20,
@@ -52,11 +54,16 @@ export const DEPTH = {
   torches: 40,
   slimeEdge: 50,
   darkness: 80,
+  trailOverlay: 85,
   hud: 100,
 } as const;
 
 export const SLIME_CELLS_PER_SEC = 1.0;
 export const SLIME_CELL_FILL_SEC = 1.0;
 export const SLIME_LETHAL_THRESHOLD = 0.6;
+export const SLIME_EXTINGUISH_THRESHOLD = 0.35;
+export const SLIME_LATE_ACCEL = 0.4;
+export const SLIME_ACCEL_WINDOW_SEC = 60;
+export const SLIME_REDRAW_MS = 67;
 export const RECORDING_HZ = 10;
 export const MAX_RECORDING_SEC = 300;

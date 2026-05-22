@@ -13,11 +13,15 @@ const LIGHT_TEX_KEY = "labyrinth-light-cell";
 const LIGHT_TEX_SIZE = 16;
 const MIN_STAMP_ALPHA = 0.25;
 
+type CachedSource = Map<number, number>;
+
 export class Visibility {
   private lightRT: Phaser.GameObjects.RenderTexture;
   private darkness: Phaser.GameObjects.Graphics;
   private stamp: Phaser.GameObjects.Image;
   private litCells = new Set<number>();
+  private torchCache = new Map<number, CachedSource>();
+  private mergedBuffer = new Map<number, number>();
 
   constructor(
     scene: Phaser.Scene,
@@ -45,15 +49,36 @@ export class Visibility {
     this.darkness.setMask(mask);
   }
 
+  forgetTorch(coord: Coord): void {
+    this.torchCache.delete(coord.y * this.maze.width + coord.x);
+  }
+
   update(player: { x: number; y: number }, activeTorches: ReadonlyArray<Coord>): void {
-    this.lightRT.clear();
+    const merged = this.mergedBuffer;
+    merged.clear();
     this.litCells.clear();
 
     const px = Math.floor(player.x / TILE_PX);
     const py = Math.floor(player.y / TILE_PX);
-    this.castFrom(px, py, PLAYER_LIGHT_TILES);
+    const playerSource = this.castSource(px, py, PLAYER_LIGHT_TILES);
+    accumulate(merged, playerSource);
+
     for (const torch of activeTorches) {
-      this.castFrom(torch.x, torch.y, TORCH_LIGHT_TILES);
+      const idx = torch.y * this.maze.width + torch.x;
+      let cached = this.torchCache.get(idx);
+      if (!cached) {
+        cached = this.castSource(torch.x, torch.y, TORCH_LIGHT_TILES);
+        this.torchCache.set(idx, cached);
+      }
+      accumulate(merged, cached);
+    }
+
+    this.lightRT.clear();
+    for (const [tileIdx, intensity] of merged) {
+      const tx = tileIdx % this.maze.width;
+      const ty = Math.floor(tileIdx / this.maze.width);
+      this.stampAt(tx, ty, Math.max(MIN_STAMP_ALPHA, intensity));
+      this.litCells.add(tileIdx);
     }
   }
 
@@ -63,7 +88,8 @@ export class Visibility {
     return this.litCells.has(ty * this.maze.width + tx);
   }
 
-  private castFrom(srcX: number, srcY: number, maxTiles: number): void {
+  private castSource(srcX: number, srcY: number, maxTiles: number): CachedSource {
+    const result: CachedSource = new Map();
     const maxR2 = maxTiles * maxTiles;
     const minX = Math.max(0, srcX - maxTiles);
     const maxX = Math.min(this.maze.width - 1, srcX + maxTiles);
@@ -79,10 +105,10 @@ export class Visibility {
         if (!this.hasLineOfSight(srcX, srcY, tx, ty)) continue;
 
         const intensity = 1 - Math.sqrt(dist2) / maxTiles;
-        this.stampAt(tx, ty, Math.max(MIN_STAMP_ALPHA, intensity));
-        this.litCells.add(ty * this.maze.width + tx);
+        result.set(ty * this.maze.width + tx, intensity);
       }
     }
+    return result;
   }
 
   private hasLineOfSight(x0: number, y0: number, x1: number, y1: number): boolean {
@@ -115,6 +141,15 @@ export class Visibility {
     this.lightRT.draw(this.stamp);
   }
 }
+
+const accumulate = (target: Map<number, number>, source: CachedSource): void => {
+  for (const [idx, intensity] of source) {
+    const existing = target.get(idx);
+    if (existing === undefined || intensity > existing) {
+      target.set(idx, intensity);
+    }
+  }
+};
 
 const ensureLightTexture = (scene: Phaser.Scene): void => {
   if (scene.textures.exists(LIGHT_TEX_KEY)) return;

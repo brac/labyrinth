@@ -11,21 +11,23 @@ import {
   MAZE_HEIGHT,
   MAZE_WIDTH,
   SEASON_ID,
+  SLIME_EXTINGUISH_THRESHOLD,
   TILE_PX,
   TORCH_DROP_DISTANCE_TILES,
 } from "../config.js";
-
-const TORCH_DROP_DISTANCE_SQ =
-  (TORCH_DROP_DISTANCE_TILES * TILE_PX) * (TORCH_DROP_DISTANCE_TILES * TILE_PX);
 import { Player } from "../entities/Player.js";
 import { SlimeSystem } from "../systems/SlimeSystem.js";
 import { Recorder } from "../systems/Recorder.js";
 import { GhostPlayer } from "../systems/GhostPlayer.js";
 import { MorselField } from "../systems/MorselField.js";
 import { TorchField } from "../systems/TorchField.js";
+import { TrailField } from "../systems/TrailField.js";
 import { Visibility } from "../systems/Visibility.js";
 import { clearRecordings, loadRecordings, saveRecording } from "../systems/storage.js";
 import type { EndSceneData, RunOutcome } from "./EndScene.js";
+
+const TORCH_DROP_DISTANCE_SQ =
+  (TORCH_DROP_DISTANCE_TILES * TILE_PX) * (TORCH_DROP_DISTANCE_TILES * TILE_PX);
 
 export class MazeScene extends Phaser.Scene {
   private maze!: Maze;
@@ -35,6 +37,7 @@ export class MazeScene extends Phaser.Scene {
   private ghosts: GhostPlayer[] = [];
   private morsels!: MorselField;
   private torches!: TorchField;
+  private trail!: TrailField;
   private visibility!: Visibility;
   private mazeGraphic!: Phaser.GameObjects.Graphics;
   private chestGraphic!: Phaser.GameObjects.Graphics;
@@ -75,9 +78,12 @@ export class MazeScene extends Phaser.Scene {
     this.slime.start(this.time.now);
 
     this.torches = new TorchField(this);
+    this.trail = new TrailField(this, this.maze.width);
 
     this.player = new Player(this, this.maze, this.maze.entrance.x, this.maze.entrance.y + 1);
-    this.torches.drop(this.player.tileCoord().x, this.player.tileCoord().y);
+    const spawn = this.player.tileCoord();
+    this.torches.drop(spawn.x, spawn.y);
+    this.trail.mark(spawn.x, spawn.y);
 
     const worldW = this.maze.width * TILE_PX;
     const worldH = this.maze.height * TILE_PX;
@@ -154,6 +160,7 @@ export class MazeScene extends Phaser.Scene {
 
     const now = this.time.now;
     this.slime.update(now);
+    this.extinguishOvergrownTorches();
     this.maybeDropTorch();
     this.torches.pulse(now);
     this.visibility.update(this.player, this.torches.activeCoords());
@@ -170,6 +177,7 @@ export class MazeScene extends Phaser.Scene {
     const tile = this.player.tileCoord();
     if (tile.y > this.depthReached) this.depthReached = tile.y;
     if (tile.y > this.maze.entrance.y + 1) this.hasMovedAway = true;
+    this.trail.mark(tile.x, tile.y);
 
     const grabbed = this.morsels.tryCollect(tile.x, tile.y);
     if (grabbed > 0) {
@@ -212,6 +220,21 @@ export class MazeScene extends Phaser.Scene {
     if (this.torches.nearestSquared(this.player.x, this.player.y) <= TORCH_DROP_DISTANCE_SQ) return;
     const tile = this.player.tileCoord();
     this.torches.drop(tile.x, tile.y);
+  }
+
+  private extinguishOvergrownTorches(): void {
+    const active = this.torches.activeCoords();
+    if (active.length === 0) return;
+    const doomed: Array<{ x: number; y: number }> = [];
+    for (const coord of active) {
+      if (this.slime.tileFill(coord.x, coord.y) >= SLIME_EXTINGUISH_THRESHOLD) {
+        doomed.push(coord);
+      }
+    }
+    for (const coord of doomed) {
+      this.torches.extinguish(coord);
+      this.visibility.forgetTorch(coord);
+    }
   }
 
   private endRun(outcome: RunOutcome): void {

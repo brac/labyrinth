@@ -5,11 +5,12 @@ import { COLOR, DEPTH, TILE_PX } from "../config.js";
 interface LiveTorch {
   readonly coord: Coord;
   readonly graphic: Phaser.GameObjects.Graphics;
+  alive: boolean;
 }
 
 export class TorchField {
   private torches: LiveTorch[] = [];
-  private coords: Coord[] = [];
+  private liveCoords: Coord[] = [];
 
   constructor(private scene: Phaser.Scene) {}
 
@@ -18,8 +19,8 @@ export class TorchField {
     const g = this.scene.add.graphics();
     g.setDepth(DEPTH.torches);
     g.setAlpha(0);
-    this.torches.push({ coord, graphic: g });
-    this.coords.push(coord);
+    this.torches.push({ coord, graphic: g, alive: true });
+    this.refreshLiveCoords();
     this.scene.tweens.add({
       targets: g,
       alpha: 1,
@@ -28,9 +29,32 @@ export class TorchField {
     return coord;
   }
 
+  extinguish(at: Coord): boolean {
+    const target = this.torches.find((t) => t.alive && t.coord.x === at.x && t.coord.y === at.y);
+    if (!target) return false;
+    target.alive = false;
+    this.refreshLiveCoords();
+
+    const cx = (target.coord.x + 0.5) * TILE_PX;
+    const cy = (target.coord.y + 0.5) * TILE_PX;
+    this.scene.tweens.add({
+      targets: target.graphic,
+      alpha: 0,
+      duration: 250,
+      onComplete: () => {
+        target.graphic.clear();
+        target.graphic.setAlpha(0.55);
+        target.graphic.fillStyle(COLOR.torchEmber, 0.7);
+        target.graphic.fillCircle(cx, cy, 1.5);
+      },
+    });
+    return true;
+  }
+
   nearestSquared(worldX: number, worldY: number): number {
     let min = Infinity;
     for (const torch of this.torches) {
+      if (!torch.alive) continue;
       const cx = (torch.coord.x + 0.5) * TILE_PX;
       const cy = (torch.coord.y + 0.5) * TILE_PX;
       const dx = worldX - cx;
@@ -42,17 +66,22 @@ export class TorchField {
   }
 
   activeCoords(): ReadonlyArray<Coord> {
-    return this.coords;
+    return this.liveCoords;
   }
 
   count(): number {
-    return this.torches.length;
+    return this.liveCoords.length;
   }
 
   pulse(now: number): void {
     for (const torch of this.torches) {
+      if (!torch.alive) continue;
       this.drawFlame(torch.graphic, torch.coord, now);
     }
+  }
+
+  private refreshLiveCoords(): void {
+    this.liveCoords = this.torches.filter((t) => t.alive).map((t) => t.coord);
   }
 
   private drawFlame(g: Phaser.GameObjects.Graphics, at: Coord, now: number): void {
